@@ -76,7 +76,9 @@ src/
 **External IES Integration:**
 - Bundle communicates with external IES (Identity & Email Service) via GraphQL
 - `GraphQLClient` service handles IES communication
-- `IesUrlResolver` determines IES endpoint from resource channel
+- `IesUrlResolver` determines the IES base URL: `IES_SCHEME`/`IES_HOST`/`IES_PORT` env vars, else
+  `https://<tenant host>`; plus the tenant attribute `contextPath` from the `context.php`, which only
+  IES 3 writes (`""` with one enabled client, `"/<anchor>"` with several; IES 4+ serve at the root)
 
 **JWT Token Management:**
 - Authentication results in JWT cookie (`WEB_ACCOUNT_TOKEN`)
