@@ -97,6 +97,9 @@
 			"@test:phpunit"
 		],
 		"test:infection": "vendor/bin/infection --threads=8 --no-progress --only-covered -s || exit 0",
-		"test:phpunit": "./tools/phpunit.phar -c phpunit.xml --coverage-text"
+		"test:phpunit": [
+			"@putenv XDEBUG_MODE=coverage",
+			"./tools/phpunit.phar -c phpunit.xml --coverage-text"
+		]
 	}
 }
