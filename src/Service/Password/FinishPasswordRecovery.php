@@ -6,6 +6,7 @@ namespace Atoolo\WebAccount\Service\Password;
 
 use Atoolo\WebAccount\Dto\FinishPasswordRecoveryRequest;
 use Atoolo\WebAccount\Dto\FinishPasswordRecoveryResult;
+use Atoolo\WebAccount\Exception\CodeVerificationFailedException;
 use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\Service\ConfigurationLoader;
 use Atoolo\WebAccount\Service\GraphQLClient;
@@ -24,7 +25,8 @@ class FinishPasswordRecovery
     ) {}
 
     /**
-     * @throws ServiceException if the code is wrong or the IES could not finish the recovery
+     * @throws CodeVerificationFailedException if the IES did not accept the code
+     * @throws ServiceException if the IES could not finish the recovery
      * @throws PasswordRejectedException if the new password breaks password rules; the code stays valid
      * @throws TransportExceptionInterface
      */
@@ -45,6 +47,7 @@ mutation finishPasswordRecovery($input: FinishPasswordRecoveryInput!) {
         }
         ... on CodeVerificationFailedError {
           message
+          reason
         }
         ... on PasswordRejectedError {
           message
@@ -67,7 +70,7 @@ GRAPHQL;
         ];
 
         /**
-         * @param array{data: array{security: array{password: array{finishPasswordRecovery: array{__typename: string, recovered?: bool, message?: string, violations?: list<string>}}}}} $data
+         * @param array{data: array{security: array{password: array{finishPasswordRecovery: array{__typename: string, recovered?: bool, message?: string, reason?: string, violations?: list<string>}}}}} $data
          */
         $responseMapper = static function (array $data): FinishPasswordRecoveryResult {
             $result = $data['data']['security']['password']['finishPasswordRecovery'];
@@ -76,7 +79,7 @@ GRAPHQL;
                 case 'FinishPasswordRecoveryResult':
                     return new FinishPasswordRecoveryResult($result['recovered'] ?? false);
                 case 'CodeVerificationFailedError':
-                    throw new ServiceException('Code verification failed');
+                    throw CodeVerificationFailedException::fromGraphQLError($result);
                 case 'PasswordRejectedError':
                     throw PasswordRejectedException::fromGraphQLError($result);
                 default:

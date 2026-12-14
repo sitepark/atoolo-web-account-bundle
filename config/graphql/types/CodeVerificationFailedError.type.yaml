@@ -1,0 +1,7 @@
+CodeVerificationFailedError:
+  type: "object"
+  config:
+    description: "The code was not accepted; reason says whether the user can try again (INVALID_CODE) or must start over."
+    fields:
+      message: { type: "String!" }
+      reason: { type: "CodeVerificationFailureReason!" }

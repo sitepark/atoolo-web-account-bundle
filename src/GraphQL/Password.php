@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Atoolo\WebAccount\GraphQL;
 
+use Atoolo\WebAccount\Dto\CodeVerificationFailedError;
 use Atoolo\WebAccount\Dto\FinishPasswordRecoveryRequest;
 use Atoolo\WebAccount\Dto\FinishPasswordRecoveryResult;
 use Atoolo\WebAccount\Dto\PasswordRejectedError;
 use Atoolo\WebAccount\Dto\PasswordRules;
 use Atoolo\WebAccount\Dto\StartPasswordRecoveryRequest;
 use Atoolo\WebAccount\Dto\StartPasswordRecoveryResult;
+use Atoolo\WebAccount\Exception\CodeVerificationFailedException;
 use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\GraphQL\Input\FinishPasswordRecoveryInput;
 use Atoolo\WebAccount\GraphQL\Input\StartPasswordRecoveryInput;
@@ -52,8 +54,9 @@ class Password implements MutationInterface, AliasedInterface
     }
 
     /**
-     * A wrong code is reported as GraphQL error, a password that breaks password rules as
-     * PasswordRejectedError; the code then stays valid, so the user can try another password.
+     * A code the IES does not accept is reported as CodeVerificationFailedError, its reason says whether
+     * the user can try again. A password that breaks password rules is reported as PasswordRejectedError;
+     * the code then stays valid, so the user can try another password.
      *
      * @throws ServiceException
      * @throws TransportExceptionInterface
@@ -62,7 +65,7 @@ class Password implements MutationInterface, AliasedInterface
     #[GQL\Access('true')] // Allow this even in extranet scenarios without authorization
     public function finishPasswordRecovery(
         FinishPasswordRecoveryInput $input,
-    ): FinishPasswordRecoveryResult|PasswordRejectedError {
+    ): FinishPasswordRecoveryResult|PasswordRejectedError|CodeVerificationFailedError {
         try {
             return $this->finishPasswordRecovery->finishPasswordRecovery(
                 new FinishPasswordRecoveryRequest(
@@ -73,7 +76,7 @@ class Password implements MutationInterface, AliasedInterface
                     newPassword: $input->newPassword,
                 ),
             );
-        } catch (PasswordRejectedException $e) {
+        } catch (PasswordRejectedException|CodeVerificationFailedException $e) {
             return $e->toError();
         }
     }
@@ -96,6 +99,10 @@ class Password implements MutationInterface, AliasedInterface
 
         if ($value instanceof PasswordRejectedError) {
             return $typeResolver->resolve('PasswordRejectedError');
+        }
+
+        if ($value instanceof CodeVerificationFailedError) {
+            return $typeResolver->resolve('CodeVerificationFailedError');
         }
 
         throw new UnresolvableException("Couldn't resolve type for union 'FinishPasswordRecoveryResultType'");
