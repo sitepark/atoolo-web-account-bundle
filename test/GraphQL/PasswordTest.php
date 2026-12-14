@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Atoolo\WebAccount\Test\GraphQL;
 
+use Atoolo\WebAccount\Dto\CodeVerificationFailedError;
+use Atoolo\WebAccount\Dto\CodeVerificationFailureReason;
 use Atoolo\WebAccount\Dto\FinishPasswordRecoveryResult;
 use Atoolo\WebAccount\Dto\PasswordRejectedError;
 use Atoolo\WebAccount\Dto\PasswordRules;
 use Atoolo\WebAccount\Dto\PasswordRuleViolation;
 use Atoolo\WebAccount\Dto\StartPasswordRecoveryResult;
+use Atoolo\WebAccount\Exception\CodeVerificationFailedException;
 use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\GraphQL\Input\FinishPasswordRecoveryInput;
 use Atoolo\WebAccount\GraphQL\Input\StartPasswordRecoveryInput;
@@ -137,6 +140,31 @@ class PasswordTest extends TestCase
     /**
      * @throws TransportExceptionInterface
      */
+    public function testFinishPasswordRecoveryWithFailedCodeVerification(): void
+    {
+        $input = new FinishPasswordRecoveryInput();
+        $input->configName = 'default';
+        $input->lang = 'en';
+        $input->challengeId = 'challenge-id-123';
+        $input->code = 123456;
+        $input->newPassword = 'newSecurePassword!';
+        $this->finishPasswordRecovery
+            ->method('finishPasswordRecovery')
+            ->willThrowException(
+                new CodeVerificationFailedException('locked', CodeVerificationFailureReason::LOCKED),
+            );
+
+        $result = $this->password->finishPasswordRecovery($input);
+
+        $this->assertEquals(
+            new CodeVerificationFailedError('locked', CodeVerificationFailureReason::LOCKED),
+            $result,
+        );
+    }
+
+    /**
+     * @throws TransportExceptionInterface
+     */
     public function testPasswordRules(): void
     {
         $rules = new PasswordRules(15, 0, 0, 0, 0);
@@ -177,6 +205,25 @@ class PasswordTest extends TestCase
         $this->assertSame(
             $type,
             $this->password->mapFinishPasswordRecoveryType(new PasswordRejectedError('rejected', []), $typeResolver),
+        );
+    }
+
+    public function testMapFinishPasswordRecoveryTypeForCodeVerificationFailedError(): void
+    {
+        $type = new ObjectType(['name' => 'CodeVerificationFailedError', 'fields' => []]);
+        $typeResolver = $this->createMock(TypeResolver::class);
+        $typeResolver
+            ->expects($this->once())
+            ->method('resolve')
+            ->with('CodeVerificationFailedError')
+            ->willReturn($type);
+
+        $this->assertSame(
+            $type,
+            $this->password->mapFinishPasswordRecoveryType(
+                new CodeVerificationFailedError('wrong code', CodeVerificationFailureReason::INVALID_CODE),
+                $typeResolver,
+            ),
         );
     }
 

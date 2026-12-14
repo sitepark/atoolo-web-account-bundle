@@ -1,0 +1,4 @@
+CodeVerificationFailureReason:
+  type: enum
+  config:
+    enumClass: Atoolo\WebAccount\Dto\CodeVerificationFailureReason

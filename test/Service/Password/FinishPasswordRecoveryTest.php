@@ -7,9 +7,11 @@ namespace Atoolo\WebAccount\Test\Service\Password;
 use Atoolo\WebAccount\Dto\Config\EmailConfiguration;
 use Atoolo\WebAccount\Dto\Config\RegistrationConfiguration;
 use Atoolo\WebAccount\Dto\Config\WebAccountConfiguration;
+use Atoolo\WebAccount\Dto\CodeVerificationFailureReason;
 use Atoolo\WebAccount\Dto\FinishPasswordRecoveryRequest;
 use Atoolo\WebAccount\Dto\FinishPasswordRecoveryResult;
 use Atoolo\WebAccount\Dto\PasswordRuleViolation;
+use Atoolo\WebAccount\Exception\CodeVerificationFailedException;
 use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\Exception\RateLimitExceededException;
 use Atoolo\WebAccount\Service\ConfigurationLoader;
@@ -93,6 +95,7 @@ class FinishPasswordRecoveryTest extends TestCase
                     $this->stringContains('mutation finishPasswordRecovery'),
                     $this->stringContains('__typename'),
                     $this->stringContains('... on CodeVerificationFailedError'),
+                    $this->stringContains('reason'),
                     $this->stringContains('... on PasswordRejectedError'),
                 ),
                 $this->callback(function ($variables) {
@@ -129,12 +132,19 @@ class FinishPasswordRecoveryTest extends TestCase
 
     public function testFinishPasswordRecoveryWithWrongCode(): void
     {
-        $this->givenResponse(['__typename' => 'CodeVerificationFailedError', 'message' => 'wrong code']);
+        $this->givenResponse([
+            '__typename' => 'CodeVerificationFailedError',
+            'message' => 'wrong code',
+            'reason' => 'EXPIRED',
+        ]);
 
-        $this->expectException(ServiceException::class);
-        $this->expectExceptionMessage('Code verification failed');
-
-        $this->finishPasswordRecovery->finishPasswordRecovery(self::createRequest());
+        try {
+            $this->finishPasswordRecovery->finishPasswordRecovery(self::createRequest());
+            $this->fail('CodeVerificationFailedException expected');
+        } catch (CodeVerificationFailedException $e) {
+            $this->assertSame('wrong code', $e->getMessage());
+            $this->assertSame(CodeVerificationFailureReason::EXPIRED, $e->reason);
+        }
     }
 
     public function testFinishPasswordRecoveryWithRejectedPassword(): void
