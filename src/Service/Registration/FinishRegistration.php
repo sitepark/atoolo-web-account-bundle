@@ -7,6 +7,7 @@ namespace Atoolo\WebAccount\Service\Registration;
 use Atoolo\WebAccount\Dto\FinishRegistrationRequest;
 use Atoolo\WebAccount\Dto\FinishRegistrationResult;
 use Atoolo\WebAccount\Exception\EmailAlreadyExistsException;
+use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\Service\ConfigurationLoader;
 use Atoolo\WebAccount\Service\GraphQLClient;
 use Atoolo\WebAccount\Service\RateLimit\RateLimitedOperation;
@@ -27,6 +28,7 @@ class FinishRegistration
      * @throws ServiceException
      * @throws TransportExceptionInterface
      * @throws EmailAlreadyExistsException
+     * @throws PasswordRejectedException if the password breaks password rules; the code stays valid
      */
     public function finishRegistration(FinishRegistrationRequest $request): FinishRegistrationResult
     {
@@ -44,6 +46,10 @@ mutation finishUserRegistration($input: FinishUserRegistrationInput!) {
             }
             ... on EmailAlreadyExistsError {
                 email
+            }
+            ... on PasswordRejectedError {
+                message
+                violations
             }
         }
     }
@@ -63,16 +69,18 @@ GRAPHQL;
         ];
 
         /**
-         * @param array{data: array{user: array{finishUserRegistration: array{__typename: string, id?: string, email: string}}}} $data
+         * @param array{data: array{user: array{finishUserRegistration: array{__typename: string, id?: string, email?: string, message?: string, violations?: list<string>}}}} $data
          */
-        $responseMapper = static function (array $data) {
+        $responseMapper = static function (array $data): FinishRegistrationResult {
             $result = $data['data']['user']['finishUserRegistration'];
             $type = $result['__typename'];
             switch ($type) {
                 case 'FinishUserRegistrationResult':
-                    return new FinishRegistrationResult($result['id'], $result['email']);
+                    return new FinishRegistrationResult($result['id'] ?? '', $result['email'] ?? '');
                 case 'EmailAlreadyExistsError':
-                    throw new EmailAlreadyExistsException($result['email']);
+                    throw new EmailAlreadyExistsException($result['email'] ?? '');
+                case 'PasswordRejectedError':
+                    throw PasswordRejectedException::fromGraphQLError($result);
                 default:
                     throw new RuntimeException('Unexpected response type: ' . $type);
             }

@@ -9,7 +9,9 @@ use Atoolo\WebAccount\Dto\Config\RegistrationConfiguration;
 use Atoolo\WebAccount\Dto\Config\WebAccountConfiguration;
 use Atoolo\WebAccount\Dto\FinishRegistrationRequest;
 use Atoolo\WebAccount\Dto\FinishRegistrationResult;
+use Atoolo\WebAccount\Dto\PasswordRuleViolation;
 use Atoolo\WebAccount\Exception\EmailAlreadyExistsException;
+use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\Exception\RateLimitExceededException;
 use Atoolo\WebAccount\Service\ConfigurationLoader;
 use Atoolo\WebAccount\Service\GraphQLClient;
@@ -96,7 +98,10 @@ class FinishRegistrationTest extends TestCase
             ->expects($this->once())
             ->method('request')
             ->with(
-                $this->stringContains('mutation finishUserRegistration'),
+                $this->logicalAnd(
+                    $this->stringContains('mutation finishUserRegistration'),
+                    $this->stringContains('... on PasswordRejectedError'),
+                ),
                 $this->callback(function ($variables) {
                     return $variables['input']['challengeId'] === 'challenge-id-123'
                         && $variables['input']['code'] === 123456
@@ -290,5 +295,50 @@ class FinishRegistrationTest extends TestCase
             lastName: 'Doe',
             password: 'SecurePassword123!',
         ));
+    }
+
+    public function testFinishRegistrationThrowsPasswordRejectedException(): void
+    {
+        $this->configurationLoader
+            ->method('load')
+            ->willReturn(self::createTestConfig());
+
+        $this->graphQLClient
+            ->expects($this->once())
+            ->method('request')
+            ->willReturnCallback(fn($query, $variables, $token, $responseMapper) => $responseMapper([
+                'data' => [
+                    'user' => [
+                        'finishUserRegistration' => [
+                            '__typename' => 'PasswordRejectedError',
+                            'message' => 'Password rejected',
+                            'violations' => ['TOO_SHORT', 'TOO_FEW_DIGITS', 'EQUALS_LOGIN'],
+                        ],
+                    ],
+                ],
+            ]));
+
+        try {
+            $this->finishRegistration->finishRegistration(new FinishRegistrationRequest(
+                configName: 'test',
+                lang: 'en',
+                challengeId: 'challenge-id-123',
+                code: 123456,
+                firstName: 'John',
+                lastName: 'Doe',
+                password: 'short',
+            ));
+            $this->fail('PasswordRejectedException expected');
+        } catch (PasswordRejectedException $e) {
+            $this->assertSame('Password rejected', $e->getMessage());
+            $this->assertSame(
+                [
+                    PasswordRuleViolation::TOO_SHORT,
+                    PasswordRuleViolation::TOO_FEW_DIGITS,
+                    PasswordRuleViolation::EQUALS_LOGIN,
+                ],
+                $e->violations,
+            );
+        }
     }
 }

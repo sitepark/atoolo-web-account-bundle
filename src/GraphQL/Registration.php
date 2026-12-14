@@ -7,9 +7,11 @@ namespace Atoolo\WebAccount\GraphQL;
 use Atoolo\WebAccount\Dto\EmailAlreadyExistsError;
 use Atoolo\WebAccount\Dto\FinishRegistrationRequest;
 use Atoolo\WebAccount\Dto\FinishRegistrationResult;
+use Atoolo\WebAccount\Dto\PasswordRejectedError;
 use Atoolo\WebAccount\Dto\StartRegistrationRequest;
 use Atoolo\WebAccount\Dto\StartRegistrationResult;
 use Atoolo\WebAccount\Exception\EmailAlreadyExistsException;
+use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\GraphQL\Input\FinishRegistrationInput;
 use Atoolo\WebAccount\GraphQL\Input\StartRegistrationInput;
 use Atoolo\WebAccount\Service\Registration\FinishRegistration;
@@ -48,6 +50,9 @@ class Registration implements MutationInterface, AliasedInterface
     }
 
     /**
+     * A password that breaks password rules is reported as PasswordRejectedError; the code then stays
+     * valid, so the user can try another password.
+     *
      * @throws ServiceException
      * @throws TransportExceptionInterface
      */
@@ -55,7 +60,7 @@ class Registration implements MutationInterface, AliasedInterface
     #[GQL\Access('true')] // Allow this even in extranet scenarios without authorization
     public function finishRegistration(
         FinishRegistrationInput $input,
-    ): FinishRegistrationResult|EmailAlreadyExistsError {
+    ): FinishRegistrationResult|EmailAlreadyExistsError|PasswordRejectedError {
         try {
             return $this->finishRegistration->finishRegistration(new FinishRegistrationRequest(
                 $input->configName,
@@ -68,6 +73,8 @@ class Registration implements MutationInterface, AliasedInterface
             ));
         } catch (EmailAlreadyExistsException $e) {
             return new EmailAlreadyExistsError(email: $e->email);
+        } catch (PasswordRejectedException $e) {
+            return $e->toError();
         }
     }
 
@@ -81,7 +88,11 @@ class Registration implements MutationInterface, AliasedInterface
             return $typeResolver->resolve('EmailAlreadyExistsError');
         }
 
-        throw new UnresolvableException("Couldn't resolve type for union 'ResetPasswordResponse'");
+        if ($value instanceof PasswordRejectedError) {
+            return $typeResolver->resolve('PasswordRejectedError');
+        }
+
+        throw new UnresolvableException("Couldn't resolve type for union 'FinishUserRegistrationResultType'");
     }
 
     /**
