@@ -37,22 +37,20 @@ class FinishPasswordRecovery
         $this->rateLimiter->consume(RateLimitedOperation::FINISH_PASSWORD_RECOVERY, $config);
 
         $query = <<<'GRAPHQL'
-mutation finishPasswordRecovery($input: FinishPasswordRecoveryInput!) {
-  security {
-    password {
-      finishPasswordRecovery(input: $input) {
-        __typename
-        ... on FinishPasswordRecoveryResult {
-          recovered
-        }
-        ... on CodeVerificationFailedError {
-          message
-          reason
-        }
-        ... on PasswordRejectedError {
-          message
-          violations
-        }
+mutation finishPasswordRecovery($input: WebAccountFinishPasswordRecoveryInput!) {
+  webAccount {
+    finishPasswordRecovery(input: $input) {
+      __typename
+      ... on WebAccountFinishPasswordRecoveryResult {
+        recovered
+      }
+      ... on CodeVerificationFailedError {
+        message
+        reason
+      }
+      ... on PasswordRejectedError {
+        message
+        violations
       }
     }
   }
@@ -70,13 +68,13 @@ GRAPHQL;
         ];
 
         /**
-         * @param array{data: array{security: array{password: array{finishPasswordRecovery: array{__typename: string, recovered?: bool, message?: string, reason?: string, violations?: list<string>}}}}} $data
+         * @param array{data: array{webAccount: array{finishPasswordRecovery: array{__typename: string, recovered?: bool, message?: string, reason?: string, violations?: list<string>}}}} $data
          */
         $responseMapper = static function (array $data): FinishPasswordRecoveryResult {
-            $result = $data['data']['security']['password']['finishPasswordRecovery'];
+            $result = $data['data']['webAccount']['finishPasswordRecovery'];
             $type = $result['__typename'];
             switch ($type) {
-                case 'FinishPasswordRecoveryResult':
+                case 'WebAccountFinishPasswordRecoveryResult':
                     return new FinishPasswordRecoveryResult($result['recovered'] ?? false);
                 case 'CodeVerificationFailedError':
                     throw CodeVerificationFailedException::fromGraphQLError($result);

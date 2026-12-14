@@ -104,13 +104,11 @@ class StartPasswordRecoveryTest extends TestCase
                 $this->callback(function ($responseMapper) {
                     $sampleResponse = [
                         'data' => [
-                            'security' => [
-                                'password' => [
-                                    'startPasswordRecovery' => [
-                                        'challengeId' => 'challenge-id-123',
-                                        'createdAt' => '2026-01-09T08:06:00+00:00',
-                                        'expiresAt' => '2026-01-09T08:36:00+00:00',
-                                    ],
+                            'webAccount' => [
+                                'startPasswordRecovery' => [
+                                    'challengeId' => 'challenge-id-123',
+                                    'createdAt' => '2026-01-09T08:06:00+00:00',
+                                    'expiresAt' => '2026-01-09T08:36:00+00:00',
                                 ],
                             ],
                         ],

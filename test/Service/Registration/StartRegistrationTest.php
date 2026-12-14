@@ -94,7 +94,7 @@ class StartRegistrationTest extends TestCase
             ->expects($this->once())
             ->method('request')
             ->with(
-                $this->stringContains('mutation startUserRegistration'),
+                $this->stringContains('mutation startRegistration'),
                 $this->callback(function ($variables) {
                     return $variables['input']['email'] === 'john.doe@example.com'
                         && $variables['input']['lang'] === 'en'
@@ -105,8 +105,8 @@ class StartRegistrationTest extends TestCase
                 $this->callback(function ($responseMapper) {
                     $sampleResponse = [
                         'data' => [
-                            'user' => [
-                                'startUserRegistration' => [
+                            'webAccount' => [
+                                'startRegistration' => [
                                     'challengeId' => 'challenge-id-123',
                                     'createdAt' => '2026-01-09T08:06:00+00:00',
                                     'expiresAt' => '2026-01-09T08:36:00+00:00',
@@ -159,7 +159,7 @@ class StartRegistrationTest extends TestCase
             ->expects($this->once())
             ->method('request')
             ->with(
-                $this->stringContains('mutation startUserRegistration'),
+                $this->stringContains('mutation startRegistration'),
                 $this->callback(function ($variables) {
                     return $variables['input']['email'] === 'john.doe@example.com'
                         && $variables['input']['lang'] === 'en'
