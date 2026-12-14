@@ -6,6 +6,7 @@ namespace Atoolo\WebAccount\Service\Registration;
 
 use Atoolo\WebAccount\Dto\FinishRegistrationRequest;
 use Atoolo\WebAccount\Dto\FinishRegistrationResult;
+use Atoolo\WebAccount\Exception\CodeVerificationFailedException;
 use Atoolo\WebAccount\Exception\EmailAlreadyExistsException;
 use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\Service\ConfigurationLoader;
@@ -29,6 +30,8 @@ class FinishRegistration
      * @throws TransportExceptionInterface
      * @throws EmailAlreadyExistsException
      * @throws PasswordRejectedException if the password breaks password rules; the code stays valid
+     * @throws CodeVerificationFailedException if the IES does not accept the code; its reason says whether
+     *     the user can try again
      */
     public function finishRegistration(FinishRegistrationRequest $request): FinishRegistrationResult
     {
@@ -51,6 +54,10 @@ mutation finishRegistration($input: WebAccountFinishRegistrationInput!) {
                 message
                 violations
             }
+            ... on CodeVerificationFailedError {
+                message
+                reason
+            }
         }
     }
 }
@@ -69,7 +76,7 @@ GRAPHQL;
         ];
 
         /**
-         * @param array{data: array{webAccount: array{finishRegistration: array{__typename: string, id?: string, email?: string, message?: string, violations?: list<string>}}}} $data
+         * @param array{data: array{webAccount: array{finishRegistration: array{__typename: string, id?: string, email?: string, message?: string, violations?: list<string>, reason?: string}}}} $data
          */
         $responseMapper = static function (array $data): FinishRegistrationResult {
             $result = $data['data']['webAccount']['finishRegistration'];
@@ -81,6 +88,8 @@ GRAPHQL;
                     throw new EmailAlreadyExistsException($result['email'] ?? '');
                 case 'PasswordRejectedError':
                     throw PasswordRejectedException::fromGraphQLError($result);
+                case 'CodeVerificationFailedError':
+                    throw CodeVerificationFailedException::fromGraphQLError($result);
                 default:
                     throw new RuntimeException('Unexpected response type: ' . $type);
             }

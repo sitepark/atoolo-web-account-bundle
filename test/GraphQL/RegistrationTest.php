@@ -6,6 +6,9 @@ namespace Atoolo\WebAccount\Test\GraphQL;
 
 use Atoolo\WebAccount\Dto\EmailAlreadyExistsError;
 use Atoolo\WebAccount\Dto\FinishRegistrationResult;
+use Atoolo\WebAccount\Dto\CodeVerificationFailedError;
+use Atoolo\WebAccount\Dto\CodeVerificationFailureReason;
+use Atoolo\WebAccount\Exception\CodeVerificationFailedException;
 use Atoolo\WebAccount\Dto\PasswordRejectedError;
 use Atoolo\WebAccount\Dto\PasswordRuleViolation;
 use Atoolo\WebAccount\Dto\StartRegistrationResult;
@@ -221,6 +224,49 @@ class RegistrationTest extends TestCase
         $error = new PasswordRejectedError('Password rejected', [PasswordRuleViolation::TOO_SHORT]);
 
         $this->registration->mapResponseType($error, $typeResolver);
+    }
+
+    /**
+     * @throws TransportExceptionInterface
+     */
+    public function testFinishRegistrationWithRefusedCode(): void
+    {
+        $input = new FinishRegistrationInput();
+        $input->configName = 'default';
+        $input->lang = 'en';
+        $input->challengeId = 'challenge-id-123';
+        $input->code = 111111;
+        $input->firstName = 'John';
+        $input->lastName = 'Doe';
+        $input->password = 'SecurePassword123!';
+
+        $this->finishRegistration
+            ->expects($this->once())
+            ->method('finishRegistration')
+            ->willThrowException(
+                new CodeVerificationFailedException('The code is wrong', CodeVerificationFailureReason::INVALID_CODE),
+            );
+
+        $result = $this->registration->finishRegistration($input);
+
+        $this->assertEquals(
+            new CodeVerificationFailedError('The code is wrong', CodeVerificationFailureReason::INVALID_CODE),
+            $result,
+        );
+    }
+
+    public function testMapResponseTypeForCodeVerificationFailedError(): void
+    {
+        $typeResolver = $this->createMock(TypeResolver::class);
+        $typeResolver
+            ->expects($this->once())
+            ->method('resolve')
+            ->with('CodeVerificationFailedError');
+
+        $this->registration->mapResponseType(
+            new CodeVerificationFailedError('The code is wrong', CodeVerificationFailureReason::INVALID_CODE),
+            $typeResolver,
+        );
     }
 
     public function testMapResponseTypeThrowsUnresolvableException(): void

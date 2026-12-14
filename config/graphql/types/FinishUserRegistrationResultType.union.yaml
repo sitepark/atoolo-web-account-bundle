@@ -1,6 +1,6 @@
 FinishUserRegistrationResultType:
   type: union
   config:
-    types: [ FinishRegistrationResult, EmailAlreadyExistsError, PasswordRejectedError ]
-    description: FinishRegistrationResult, EmailAlreadyExistsError or PasswordRejectedError
+    types: [ FinishRegistrationResult, EmailAlreadyExistsError, PasswordRejectedError, CodeVerificationFailedError ]
+    description: "FinishRegistrationResult, EmailAlreadyExistsError, PasswordRejectedError or CodeVerificationFailedError; a rejected password keeps the code valid"
     resolveType: "@=mutation('map_response_type', value, typeResolver)"
