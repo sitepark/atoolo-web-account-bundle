@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Atoolo\WebAccount\Service\Password;
 
 use Atoolo\WebAccount\Dto\FinishPasswordRecoveryRequest;
+use Atoolo\WebAccount\Dto\FinishPasswordRecoveryResult;
+use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\Service\ConfigurationLoader;
 use Atoolo\WebAccount\Service\GraphQLClient;
 use Atoolo\WebAccount\Service\RateLimit\RateLimitedOperation;
 use Atoolo\WebAccount\Service\RateLimit\RequestRateLimiter;
 use Atoolo\WebAccount\Service\ServiceException;
+use RuntimeException;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
 class FinishPasswordRecovery
@@ -21,9 +24,11 @@ class FinishPasswordRecovery
     ) {}
 
     /**
+     * @throws ServiceException if the code is wrong or the IES could not finish the recovery
+     * @throws PasswordRejectedException if the new password breaks password rules; the code stays valid
      * @throws TransportExceptionInterface
      */
-    public function finishPasswordRecovery(FinishPasswordRecoveryRequest $request): void
+    public function finishPasswordRecovery(FinishPasswordRecoveryRequest $request): FinishPasswordRecoveryResult
     {
 
         $config = $this->configurationLoader->load($request->configName);
@@ -33,7 +38,19 @@ class FinishPasswordRecovery
 mutation finishPasswordRecovery($input: FinishPasswordRecoveryInput!) {
   security {
     password {
-      finishPasswordRecovery(input: $input)
+      finishPasswordRecovery(input: $input) {
+        __typename
+        ... on FinishPasswordRecoveryResult {
+          recovered
+        }
+        ... on CodeVerificationFailedError {
+          message
+        }
+        ... on PasswordRejectedError {
+          message
+          violations
+        }
+      }
     }
   }
 }
@@ -50,19 +67,29 @@ GRAPHQL;
         ];
 
         /**
-         * @param array{data?: array{security?: array{password?: array{finishPasswordRecovery?: mixed}}}} $data
+         * @param array{data: array{security: array{password: array{finishPasswordRecovery: array{__typename: string, recovered?: bool, message?: string, violations?: list<string>}}}}} $data
          */
-        $successChecker = static fn(array $data) => isset($data['data']['security']['password']['finishPasswordRecovery']);
+        $responseMapper = static function (array $data): FinishPasswordRecoveryResult {
+            $result = $data['data']['security']['password']['finishPasswordRecovery'];
+            $type = $result['__typename'];
+            switch ($type) {
+                case 'FinishPasswordRecoveryResult':
+                    return new FinishPasswordRecoveryResult($result['recovered'] ?? false);
+                case 'CodeVerificationFailedError':
+                    throw new ServiceException('Code verification failed');
+                case 'PasswordRejectedError':
+                    throw PasswordRejectedException::fromGraphQLError($result);
+                default:
+                    throw new RuntimeException('Unexpected response type: ' . $type);
+            }
+        };
 
-        $this->graphQLClient->request(
+        return $this->graphQLClient->request(
             $query,
             $variables,
             $config->apiKey,
-            $successChecker,
-            static function (string $errorClass, string $errorMessage, array $errorData) {
-                if ($errorClass === 'CodeVerificationFailedException') {
-                    return new ServiceException('Code verification failed');
-                }
+            $responseMapper,
+            static function (string $errorClass, string $errorMessage, array $errorData): ?\Exception {
                 if ($errorClass === 'FinishPasswordRecoveryException') {
                     return new ServiceException('Finish password recovery failed');
                 }

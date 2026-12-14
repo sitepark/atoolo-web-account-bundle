@@ -8,6 +8,9 @@ use Atoolo\WebAccount\Dto\Config\EmailConfiguration;
 use Atoolo\WebAccount\Dto\Config\RegistrationConfiguration;
 use Atoolo\WebAccount\Dto\Config\WebAccountConfiguration;
 use Atoolo\WebAccount\Dto\FinishPasswordRecoveryRequest;
+use Atoolo\WebAccount\Dto\FinishPasswordRecoveryResult;
+use Atoolo\WebAccount\Dto\PasswordRuleViolation;
+use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\Exception\RateLimitExceededException;
 use Atoolo\WebAccount\Service\ConfigurationLoader;
 use Atoolo\WebAccount\Service\GraphQLClient;
@@ -18,6 +21,7 @@ use Atoolo\WebAccount\Service\ServiceException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\Mime\Address;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
@@ -85,7 +89,12 @@ class FinishPasswordRecoveryTest extends TestCase
             ->expects($this->once())
             ->method('request')
             ->with(
-                $this->stringContains('mutation finishPasswordRecovery'),
+                $this->logicalAnd(
+                    $this->stringContains('mutation finishPasswordRecovery'),
+                    $this->stringContains('__typename'),
+                    $this->stringContains('... on CodeVerificationFailedError'),
+                    $this->stringContains('... on PasswordRejectedError'),
+                ),
                 $this->callback(function ($variables) {
                     return $variables['input']['challengeId'] === 'challenge-id-123'
                         && $variables['input']['code'] === 123456
@@ -95,25 +104,106 @@ class FinishPasswordRecoveryTest extends TestCase
                         && !isset($variables['input']['emailParameters']);
                 }),
                 'test-api-key',
-                $this->callback(function ($successChecker) {
-                    $sampleResponse = [
-                        'data' => [
-                            'security' => [
-                                'password' => [
-                                    'finishPasswordRecovery' => true,
-                                ],
-                            ],
-                        ],
-                    ];
-                    return $successChecker($sampleResponse) === true;
-                }),
+                $this->anything(),
                 $this->callback(function ($errorCallback) {
                     return $errorCallback('', '', []) === null;
                 }),
-            );
+            )
+            ->willReturnCallback(fn($query, $variables, $token, $responseMapper) => $responseMapper(
+                self::response(['__typename' => 'FinishPasswordRecoveryResult', 'recovered' => true]),
+            ));
 
-        $this->finishPasswordRecovery->finishPasswordRecovery($request);
+        $result = $this->finishPasswordRecovery->finishPasswordRecovery($request);
+
+        $this->assertEquals(new FinishPasswordRecoveryResult(true), $result);
     }
+
+    public function testFinishPasswordRecoveryWithoutRecoveredField(): void
+    {
+        $this->givenResponse(['__typename' => 'FinishPasswordRecoveryResult']);
+
+        $result = $this->finishPasswordRecovery->finishPasswordRecovery(self::createRequest());
+
+        $this->assertEquals(new FinishPasswordRecoveryResult(false), $result);
+    }
+
+    public function testFinishPasswordRecoveryWithWrongCode(): void
+    {
+        $this->givenResponse(['__typename' => 'CodeVerificationFailedError', 'message' => 'wrong code']);
+
+        $this->expectException(ServiceException::class);
+        $this->expectExceptionMessage('Code verification failed');
+
+        $this->finishPasswordRecovery->finishPasswordRecovery(self::createRequest());
+    }
+
+    public function testFinishPasswordRecoveryWithRejectedPassword(): void
+    {
+        $this->givenResponse([
+            '__typename' => 'PasswordRejectedError',
+            'message' => 'Password rejected',
+            'violations' => ['TOO_SHORT', 'TOO_FEW_DIGITS', 'EQUALS_LOGIN'],
+        ]);
+
+        try {
+            $this->finishPasswordRecovery->finishPasswordRecovery(self::createRequest());
+            $this->fail('PasswordRejectedException expected');
+        } catch (PasswordRejectedException $e) {
+            $this->assertSame('Password rejected', $e->getMessage());
+            $this->assertSame(
+                [
+                    PasswordRuleViolation::TOO_SHORT,
+                    PasswordRuleViolation::TOO_FEW_DIGITS,
+                    PasswordRuleViolation::EQUALS_LOGIN,
+                ],
+                $e->violations,
+            );
+        }
+    }
+
+    public function testFinishPasswordRecoveryWithUnexpectedType(): void
+    {
+        $this->givenResponse(['__typename' => 'SomethingElse']);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Unexpected response type: SomethingElse');
+
+        $this->finishPasswordRecovery->finishPasswordRecovery(self::createRequest());
+    }
+
+    /**
+     * @param array<string,mixed> $result
+     */
+    private function givenResponse(array $result): void
+    {
+        $this->configurationLoader->method('load')->willReturn(self::createTestConfig());
+        $this->graphQLClient
+            ->method('request')
+            ->willReturnCallback(fn($query, $variables, $token, $responseMapper) => $responseMapper(
+                self::response($result),
+            ));
+    }
+
+    /**
+     * @param array<string,mixed> $result
+     * @return array<string,mixed>
+     */
+    private static function response(array $result): array
+    {
+        return ['data' => ['security' => ['password' => ['finishPasswordRecovery' => $result]]]];
+    }
+
+    private static function createRequest(): FinishPasswordRecoveryRequest
+    {
+        return new FinishPasswordRecoveryRequest(
+            configName: 'test',
+            lang: 'en',
+            challengeId: 'challenge-id-123',
+            code: 123456,
+            newPassword: 'NewSecurePassword123!',
+        );
+    }
+
 
     /**
      * @throws TransportExceptionInterface
@@ -151,17 +241,12 @@ class FinishPasswordRecoveryTest extends TestCase
                 'test-api-key',
                 $this->anything(),
                 $this->callback(function ($errorCallback) {
-                    $result1 = $errorCallback(
-                        'CodeVerificationFailedException',
-                        'Code verification failed',
-                        [],
-                    );
-                    $result2 = $errorCallback(
+                    $result = $errorCallback(
                         'FinishPasswordRecoveryException',
                         'Finish password recovery failed',
                         [],
                     );
-                    return $result1 instanceof ServiceException && $result2 instanceof ServiceException;
+                    return $result instanceof ServiceException;
                 }),
             );
 
