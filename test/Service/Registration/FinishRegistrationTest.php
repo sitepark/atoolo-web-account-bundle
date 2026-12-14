@@ -11,6 +11,8 @@ use Atoolo\WebAccount\Dto\FinishRegistrationRequest;
 use Atoolo\WebAccount\Dto\FinishRegistrationResult;
 use Atoolo\WebAccount\Dto\PasswordRuleViolation;
 use Atoolo\WebAccount\Exception\EmailAlreadyExistsException;
+use Atoolo\WebAccount\Dto\CodeVerificationFailureReason;
+use Atoolo\WebAccount\Exception\CodeVerificationFailedException;
 use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\Exception\RateLimitExceededException;
 use Atoolo\WebAccount\Service\ConfigurationLoader;
@@ -339,6 +341,44 @@ class FinishRegistrationTest extends TestCase
                 ],
                 $e->violations,
             );
+        }
+    }
+
+    public function testFinishRegistrationThrowsCodeVerificationFailedException(): void
+    {
+        $this->configurationLoader
+            ->method('load')
+            ->willReturn(self::createTestConfig());
+
+        $this->graphQLClient
+            ->expects($this->once())
+            ->method('request')
+            ->willReturnCallback(fn($query, $variables, $token, $responseMapper) => $responseMapper([
+                'data' => [
+                    'webAccount' => [
+                        'finishRegistration' => [
+                            '__typename' => 'CodeVerificationFailedError',
+                            'message' => 'The code is wrong',
+                            'reason' => 'INVALID_CODE',
+                        ],
+                    ],
+                ],
+            ]));
+
+        try {
+            $this->finishRegistration->finishRegistration(new FinishRegistrationRequest(
+                configName: 'test',
+                lang: 'en',
+                challengeId: 'challenge-id-123',
+                code: 111111,
+                firstName: 'John',
+                lastName: 'Doe',
+                password: 'SecurePassword123!',
+            ));
+            $this->fail('CodeVerificationFailedException expected');
+        } catch (CodeVerificationFailedException $e) {
+            $this->assertSame('The code is wrong', $e->getMessage());
+            $this->assertSame(CodeVerificationFailureReason::INVALID_CODE, $e->reason);
         }
     }
 }
