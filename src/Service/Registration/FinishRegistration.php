@@ -36,11 +36,11 @@ class FinishRegistration
         $this->rateLimiter->consume(RateLimitedOperation::FINISH_REGISTRATION, $config);
 
         $query = <<<'GRAPHQL'
-mutation finishUserRegistration($input: FinishUserRegistrationInput!) {
-    user {
-        finishUserRegistration(input: $input) {
+mutation finishRegistration($input: WebAccountFinishRegistrationInput!) {
+    webAccount {
+        finishRegistration(input: $input) {
             __typename
-            ... on FinishUserRegistrationResult {
+            ... on WebAccountFinishRegistrationResult {
                 id
                 email
             }
@@ -69,13 +69,13 @@ GRAPHQL;
         ];
 
         /**
-         * @param array{data: array{user: array{finishUserRegistration: array{__typename: string, id?: string, email?: string, message?: string, violations?: list<string>}}}} $data
+         * @param array{data: array{webAccount: array{finishRegistration: array{__typename: string, id?: string, email?: string, message?: string, violations?: list<string>}}}} $data
          */
         $responseMapper = static function (array $data): FinishRegistrationResult {
-            $result = $data['data']['user']['finishUserRegistration'];
+            $result = $data['data']['webAccount']['finishRegistration'];
             $type = $result['__typename'];
             switch ($type) {
-                case 'FinishUserRegistrationResult':
+                case 'WebAccountFinishRegistrationResult':
                     return new FinishRegistrationResult($result['id'] ?? '', $result['email'] ?? '');
                 case 'EmailAlreadyExistsError':
                     throw new EmailAlreadyExistsException($result['email'] ?? '');

@@ -35,9 +35,9 @@ class StartRegistration
         $this->rateLimiter->consume(RateLimitedOperation::START_REGISTRATION, $config);
 
         $query = <<<'GRAPHQL'
-mutation startUserRegistration($input: StartUserRegistrationInput!) {
-    user {
-        startUserRegistration(input: $input) {
+mutation startRegistration($input: WebAccountStartRegistrationInput!) {
+    webAccount {
+        startRegistration(input: $input) {
             challengeId
             createdAt
             expiresAt
@@ -55,10 +55,10 @@ GRAPHQL;
         ];
 
         /**
-         * @param array{data: array{user: array{startUserRegistration: array{challengeId: string, createdAt: string, expiresAt: string}}}} $data
+         * @param array{data: array{webAccount: array{startRegistration: array{challengeId: string, createdAt: string, expiresAt: string}}}} $data
          */
         $responseMapper = static function (array $data) {
-            $result = $data['data']['user']['startUserRegistration'];
+            $result = $data['data']['webAccount']['startRegistration'];
             return new StartRegistrationResult(
                 challengeId: $result['challengeId'],
                 createAt: new DateTime($result['createdAt']),

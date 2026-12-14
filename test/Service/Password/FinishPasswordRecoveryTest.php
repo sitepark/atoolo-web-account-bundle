@@ -113,7 +113,7 @@ class FinishPasswordRecoveryTest extends TestCase
                 }),
             )
             ->willReturnCallback(fn($query, $variables, $token, $responseMapper) => $responseMapper(
-                self::response(['__typename' => 'FinishPasswordRecoveryResult', 'recovered' => true]),
+                self::response(['__typename' => 'WebAccountFinishPasswordRecoveryResult', 'recovered' => true]),
             ));
 
         $result = $this->finishPasswordRecovery->finishPasswordRecovery($request);
@@ -123,7 +123,7 @@ class FinishPasswordRecoveryTest extends TestCase
 
     public function testFinishPasswordRecoveryWithoutRecoveredField(): void
     {
-        $this->givenResponse(['__typename' => 'FinishPasswordRecoveryResult']);
+        $this->givenResponse(['__typename' => 'WebAccountFinishPasswordRecoveryResult']);
 
         $result = $this->finishPasswordRecovery->finishPasswordRecovery(self::createRequest());
 
@@ -200,7 +200,7 @@ class FinishPasswordRecoveryTest extends TestCase
      */
     private static function response(array $result): array
     {
-        return ['data' => ['security' => ['password' => ['finishPasswordRecovery' => $result]]]];
+        return ['data' => ['webAccount' => ['finishPasswordRecovery' => $result]]];
     }
 
     private static function createRequest(): FinishPasswordRecoveryRequest

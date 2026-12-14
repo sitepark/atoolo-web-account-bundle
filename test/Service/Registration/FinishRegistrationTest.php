@@ -99,7 +99,7 @@ class FinishRegistrationTest extends TestCase
             ->method('request')
             ->with(
                 $this->logicalAnd(
-                    $this->stringContains('mutation finishUserRegistration'),
+                    $this->stringContains('mutation finishRegistration'),
                     $this->stringContains('... on PasswordRejectedError'),
                 ),
                 $this->callback(function ($variables) {
@@ -117,9 +117,9 @@ class FinishRegistrationTest extends TestCase
                 $this->callback(function ($responseMapper) {
                     $sampleResponse = [
                         'data' => [
-                            'user' => [
-                                'finishUserRegistration' => [
-                                    '__typename' => 'FinishUserRegistrationResult',
+                            'webAccount' => [
+                                'finishRegistration' => [
+                                    '__typename' => 'WebAccountFinishRegistrationResult',
                                     'id' => 'user-id-456',
                                     'email' => 'john.doe@example.com',
                                 ],
@@ -136,8 +136,8 @@ class FinishRegistrationTest extends TestCase
                     // Test unexpected typename case
                     $unexpectedResponse = [
                         'data' => [
-                            'user' => [
-                                'finishUserRegistration' => [
+                            'webAccount' => [
+                                'finishRegistration' => [
                                     '__typename' => 'UnexpectedType',
                                     'email' => 'john.doe@example.com',
                                 ],
@@ -187,14 +187,14 @@ class FinishRegistrationTest extends TestCase
             ->expects($this->once())
             ->method('request')
             ->with(
-                $this->stringContains('mutation finishUserRegistration'),
+                $this->stringContains('mutation finishRegistration'),
                 $this->anything(),
                 'test-api-key',
                 $this->callback(function ($responseMapper) {
                     $sampleResponse = [
                         'data' => [
-                            'user' => [
-                                'finishUserRegistration' => [
+                            'webAccount' => [
+                                'finishRegistration' => [
                                     '__typename' => 'EmailAlreadyExistsError',
                                     'email' => 'john.doe@example.com',
                                 ],
@@ -247,7 +247,7 @@ class FinishRegistrationTest extends TestCase
             ->expects($this->once())
             ->method('request')
             ->with(
-                $this->stringContains('mutation finishUserRegistration'),
+                $this->stringContains('mutation finishRegistration'),
                 $this->anything(),
                 'test-api-key',
                 $this->anything(),
@@ -308,8 +308,8 @@ class FinishRegistrationTest extends TestCase
             ->method('request')
             ->willReturnCallback(fn($query, $variables, $token, $responseMapper) => $responseMapper([
                 'data' => [
-                    'user' => [
-                        'finishUserRegistration' => [
+                    'webAccount' => [
+                        'finishRegistration' => [
                             '__typename' => 'PasswordRejectedError',
                             'message' => 'Password rejected',
                             'violations' => ['TOO_SHORT', 'TOO_FEW_DIGITS', 'EQUALS_LOGIN'],

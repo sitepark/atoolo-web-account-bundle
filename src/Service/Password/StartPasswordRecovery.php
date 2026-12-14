@@ -34,14 +34,12 @@ class StartPasswordRecovery
         $this->rateLimiter->consume(RateLimitedOperation::START_PASSWORD_RECOVERY, $config);
 
         $query = <<<'GRAPHQL'
-mutation startPasswordRecovery($input: StartPasswordRecoveryInput!) {
-  security {
-    password {
-      startPasswordRecovery(input: $input) {
-        challengeId
-        createdAt
-        expiresAt
-      }
+mutation startPasswordRecovery($input: WebAccountStartPasswordRecoveryInput!) {
+  webAccount {
+    startPasswordRecovery(input: $input) {
+      challengeId
+      createdAt
+      expiresAt
     }
   }
 }
@@ -56,10 +54,10 @@ GRAPHQL;
         ];
 
         /**
-         * @param array{data: array{security: array{password: array{startPasswordRecovery: array{challengeId: string, createdAt: string, expiresAt: string}}}}} $data
+         * @param array{data: array{webAccount: array{startPasswordRecovery: array{challengeId: string, createdAt: string, expiresAt: string}}}} $data
          */
         $responseMapper = static function (array $data) {
-            $result = $data['data']['security']['password']['startPasswordRecovery'];
+            $result = $data['data']['webAccount']['startPasswordRecovery'];
             return new StartPasswordRecoveryResult(
                 challengeId: $result['challengeId'],
                 createAt: new DateTime($result['createdAt']),
