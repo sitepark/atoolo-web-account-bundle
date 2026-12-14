@@ -6,8 +6,11 @@ namespace Atoolo\WebAccount\Test\GraphQL;
 
 use Atoolo\WebAccount\Dto\EmailAlreadyExistsError;
 use Atoolo\WebAccount\Dto\FinishRegistrationResult;
+use Atoolo\WebAccount\Dto\PasswordRejectedError;
+use Atoolo\WebAccount\Dto\PasswordRuleViolation;
 use Atoolo\WebAccount\Dto\StartRegistrationResult;
 use Atoolo\WebAccount\Exception\EmailAlreadyExistsException;
+use Atoolo\WebAccount\Exception\PasswordRejectedException;
 use Atoolo\WebAccount\GraphQL\Input\FinishRegistrationInput;
 use Atoolo\WebAccount\GraphQL\Input\StartRegistrationInput;
 use Atoolo\WebAccount\GraphQL\Registration;
@@ -182,12 +185,50 @@ class RegistrationTest extends TestCase
         $this->registration->mapResponseType($error, $typeResolver);
     }
 
+    /**
+     * @throws TransportExceptionInterface
+     */
+    public function testFinishRegistrationWithRejectedPassword(): void
+    {
+        $input = new FinishRegistrationInput();
+        $input->configName = 'default';
+        $input->lang = 'en';
+        $input->challengeId = 'challenge-id-123';
+        $input->code = 123456;
+        $input->firstName = 'John';
+        $input->lastName = 'Doe';
+        $input->password = 'short';
+
+        $violations = [PasswordRuleViolation::TOO_SHORT, PasswordRuleViolation::TOO_FEW_UPPERCASE];
+        $this->finishRegistration
+            ->expects($this->once())
+            ->method('finishRegistration')
+            ->willThrowException(new PasswordRejectedException('Password rejected', $violations));
+
+        $result = $this->registration->finishRegistration($input);
+
+        $this->assertEquals(new PasswordRejectedError('Password rejected', $violations), $result);
+    }
+
+    public function testMapResponseTypeForPasswordRejectedError(): void
+    {
+        $typeResolver = $this->createMock(TypeResolver::class);
+        $typeResolver
+            ->expects($this->once())
+            ->method('resolve')
+            ->with('PasswordRejectedError');
+
+        $error = new PasswordRejectedError('Password rejected', [PasswordRuleViolation::TOO_SHORT]);
+
+        $this->registration->mapResponseType($error, $typeResolver);
+    }
+
     public function testMapResponseTypeThrowsUnresolvableException(): void
     {
         $typeResolver = $this->createMock(TypeResolver::class);
 
         $this->expectException(UnresolvableException::class);
-        $this->expectExceptionMessage("Couldn't resolve type for union 'ResetPasswordResponse'");
+        $this->expectExceptionMessage("Couldn't resolve type for union 'FinishUserRegistrationResultType'");
 
         $this->registration->mapResponseType(new \stdClass(), $typeResolver);
     }
